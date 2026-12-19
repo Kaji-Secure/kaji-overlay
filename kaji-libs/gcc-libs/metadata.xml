@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>info@kaji.systems</email>
+		<name>kaji</name>
+	</maintainer>
+	<longdescription lang="en">
+		The runtime libraries of GCC (libstdc++, libgcc_s, libatomic, libgomp, libquadmath), copied from
+		sys-devel/gcc into /usr/lib64 and without the compiler. Gentoo ships them only inside sys-devel/gcc
+		(about 150 MiB), and the packages that link against libstdc++.so.6 do not name it, because Portage
+		takes it from the system set. A root that is built from a few atoms (a container, a desktop image)
+		needs the libraries and not the compiler. pap finds this package by the library it PROVIDES.
+	</longdescription>
+</pkgmetadata>
