@@ -8,10 +8,7 @@ inherit go-module
 DESCRIPTION="Declarative config at boot (cloud-init style YAML), a static binary; for KajiOS"
 HOMEPAGE="https://github.com/mudler/yip"
 
-# The dependencies are a tarball of `go mod vendor` (see the README of the overlay), not
-# EGO_SUM: it unpacks to ${P}/vendor, which go-module.eclass then builds from
-SRC_URI="https://github.com/mudler/yip/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz
-	https://github.com/Kaji-Secure/kaji-overlay/releases/download/distfiles/${P}-vendor.tar.xz"
+SRC_URI="https://github.com/mudler/yip/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"
 
 LICENSE="Apache-2.0"
 # the licenses of the Go modules linked in
@@ -20,6 +17,18 @@ SLOT="0"
 KEYWORDS="amd64 arm64"
 
 # mkfs.* are run by the layout plugin; they are the caller's: kaji-boot/kajios-initramfs puts them in
+
+# The Go modules are fetched while unpacking (go mod vendor, from the Go module proxy),
+# as go-module_live_vendor does for live ebuilds: this overlay is for our own builders,
+# which have a network, and there is no tarball of dependencies to host. Go checks every
+# module against go.sum, so what is fetched is what upstream released.
+RESTRICT="network-sandbox"
+
+src_unpack() {
+	default
+	cd "${S}" || die
+	ego mod vendor
+}
 
 src_compile() {
 	# static, and not a PIE (Portage's GOFLAGS ask for one, which gets a program
