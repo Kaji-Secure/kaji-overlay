@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<longdescription>
+		The initramfs of KajiOS for one kernel, made at build time (generic, not
+		for one machine) and installed with that kernel; the version is the kernel's.
+	</longdescription>
+</pkgmetadata>
