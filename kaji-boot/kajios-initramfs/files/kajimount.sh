@@ -130,14 +130,39 @@ kajimount() {
     say "done"
 }
 
-# yip (https://github.com/mudler/yip) applies the config kept on ROOTS, here only its stage "initramfs": it runs in the initramfs, so what it changes is the
+# yip (https://github.com/mudler/yip) applies a config, here only its stage "initramfs": it runs in the initramfs, so what it changes is the
 # initramfs's own root, not /sysroot. That is right for its layout plugin (partitions and file systems of disks, which are the kernel's, not the root's); files,
-# users and the like belong to the stages boot and network, which the booted system runs with the yip in its own root. A failure is logged and the boot goes
-# on: a bad config must not make the machine unbootable.
-CONFIG=/sysroot/roots/config.yaml
+# users and the like belong to the stages fs, boot and network, which the booted system runs (units of the root) with the yip in its own root.
+# The config of this boot is the first of these, and is copied to /run/kajios/config.yaml, which is where the booted system reads it (/run goes on to it):
+#   /kajios-config.yaml    an extra initrd of that name (iPXE: initrd --name kajios-config.yaml URL); no ROOTS and no network are needed
+#   QEMU -fw_cfg           name=opt/kajios/config,file=config.yaml (the kernel's qemu_fw_cfg)
+#   a disk labelled KAJICONFIG (a cdrom or a USB stick; the file is config.yaml)
+#   ROOTS/config.yaml      kajios-install --config
+# A failure is logged and the boot goes on: a bad config must not make the machine unbootable.
+CONFIG=/run/kajios/config.yaml
+FWCFG=/sys/firmware/qemu_fw_cfg/by_name/opt/kajios/config/raw
+find_config() {
+    mkdir -p /run/kajios
+    if [ -f /kajios-config.yaml ]; then
+        cp /kajios-config.yaml "$CONFIG" && say "config: the initrd kajios-config.yaml"
+    elif { [ -r "$FWCFG" ] || { modprobe qemu_fw_cfg 2>/dev/null; [ -r "$FWCFG" ]; }; } && cp "$FWCFG" "$CONFIG"; then
+        say "config: QEMU fw_cfg opt/kajios/config"
+    elif dev=$(blkid -L KAJICONFIG 2>/dev/null) && [ -n "$dev" ] && mkdir -p /run/kajios/cfg \
+        && mount -o ro "$dev" /run/kajios/cfg 2>/dev/null; then
+        cp /run/kajios/cfg/config.yaml "$CONFIG" 2>/dev/null && say "config: the disk $dev (KAJICONFIG)"
+        umount /run/kajios/cfg
+    elif [ -f /sysroot/roots/config.yaml ]; then
+        cp /sysroot/roots/config.yaml "$CONFIG" && say "config: ROOTS/config.yaml"
+    fi
+    if [ -f "$CONFIG" ] && ! grep -q '^stages:' "$CONFIG"; then
+        say "$CONFIG has no top-level 'stages:': it is not a yip config, ignored"
+        rm -f "$CONFIG"
+    fi
+}
 run_yip() {
+    find_config
     [ -f "$CONFIG" ] || return 0
-    command -v yip >/dev/null 2>&1 || { say "$CONFIG is there but this initramfs has no yip: ignored"; return 0; }
+    command -v yip >/dev/null 2>&1 || { say "there is a config but this initramfs has no yip: ignored"; return 0; }
     say "yip -s initramfs $CONFIG"
     yip -s initramfs "$CONFIG" || say "yip failed (exit $?): the boot goes on"
 }
