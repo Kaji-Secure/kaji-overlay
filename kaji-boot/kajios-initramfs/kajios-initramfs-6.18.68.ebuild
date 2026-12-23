@@ -28,6 +28,9 @@ BDEPEND="
 	sys-apps/util-linux
 	sys-fs/e2fsprogs
 	sys-fs/xfsprogs
+	# dmsetup and the device-mapper udev rules: dracut's dm module, which dmsquash-live needs
+	sys-fs/lvm2
+	sys-fs/squashfs-tools
 "
 
 # dracut copies programs and libraries from the root and runs ldconfig on the
