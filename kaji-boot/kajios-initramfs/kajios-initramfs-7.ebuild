@@ -11,6 +11,8 @@ LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="amd64 arm64"
 
+# The version is above 6.18.68, the last one that was named after a kernel: an atom
+# with no version takes the highest, and those binary packages are still on the binhost.
 # One initramfs belongs to one kernel (its modules are inside), but the package does
 # not name the kernel: it is made for each kernel the build root has, and
 # virtual/dist-kernel:= rebuilds it when the kernel changes (the subslot of the virtual
