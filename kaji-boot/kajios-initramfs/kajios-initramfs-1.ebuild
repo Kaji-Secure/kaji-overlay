@@ -11,19 +11,21 @@ LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="amd64 arm64"
 
-# One initramfs belongs to one kernel (its modules are inside), so the version is the
-# kernel's: this package and the kernel are installed together, and a new kernel is a
-# new version of this package. A change of the module, or of a program it copies,
-# without a new kernel is a new revision (-r1 ...): nothing rebuilds it by itself.
-KERNEL="sys-kernel/gentoo-kernel-bin"
+# One initramfs belongs to one kernel (its modules are inside), but the package does
+# not name the kernel: it is made for each kernel the build root has, and
+# virtual/dist-kernel:= rebuilds it when the kernel changes (the subslot of the virtual
+# is the kernel's version). A change of the module, or of a program it copies, without
+# a new kernel is a new revision (-r1 ...): nothing rebuilds it by itself.
 # yip too: the stages boot and network are run by the booted system
 RDEPEND="
-	~${KERNEL}-${PV}
+	virtual/dist-kernel:=
 	kaji-boot/yip
 "
+# the kernel is gentoo-kernel-bin: dist-kernel alone would build one from source
 # sys-fs/lvm2: dmsetup and the device-mapper udev rules, for the dm module of dracut
 BDEPEND="
-	~${KERNEL}-${PV}
+	sys-kernel/gentoo-kernel-bin
+	virtual/dist-kernel:=
 	sys-kernel/dracut
 	kaji-boot/yip
 	sys-apps/util-linux
@@ -38,10 +40,6 @@ BDEPEND="
 RESTRICT="strip userpriv"
 
 src_compile() {
-	local kver
-	kver=$(cd "${BROOT}/lib/modules" 2>/dev/null && printf '%s\n' ${PV}-* | head -n1)
-	[[ -d ${BROOT}/lib/modules/${kver} ]] || die "no kernel modules of ${PV} in ${BROOT}/lib/modules"
-
 	# dracut looks for modules in its own directory: a copy of it, with ours added,
 	# so that nothing outside ${WORKDIR} is written
 	cp -a "${BROOT}/usr/lib/dracut" "${WORKDIR}/dracut" || die
@@ -50,22 +48,28 @@ src_compile() {
 	chmod 0755 "${WORKDIR}"/dracut/modules.d/90kajios/* || die
 	mkdir "${WORKDIR}/conf" || die
 
-	echo "${kver}" > "${WORKDIR}/kver" || die
-	# --confdir: the host's own dracut config (modules, drivers for this machine) is not ours
-	dracutbasedir="${WORKDIR}/dracut" LC_ALL=C dracut --force --no-hostonly \
-		--no-hostonly-cmdline --confdir "${WORKDIR}/conf" --tmpdir "${T}" \
-		--kver "${kver}" --kmoddir "${BROOT}/lib/modules/${kver}" \
-		--add "dmsquash-live kajios" --compress xz \
-		"${WORKDIR}/initramfs.img" || die "dracut failed"
-	[[ -s ${WORKDIR}/initramfs.img ]] || die "dracut left no initramfs"
+	local dir kver n=0
+	for dir in "${BROOT}"/lib/modules/*/; do
+		[[ -f ${dir}modules.dep ]] || continue
+		kver=${dir%/}
+		kver=${kver##*/}
+		einfo "initramfs for kernel ${kver}"
+		# --confdir: the host's own dracut config (modules, drivers for this machine) is not ours
+		dracutbasedir="${WORKDIR}/dracut" LC_ALL=C dracut --force --no-hostonly \
+			--no-hostonly-cmdline --confdir "${WORKDIR}/conf" --tmpdir "${T}" \
+			--kver "${kver}" --kmoddir "${dir%/}" \
+			--add "dmsquash-live kajios" --compress xz \
+			"${WORKDIR}/initramfs-${kver}.img" || die "dracut failed for ${kver}"
+		[[ -s ${WORKDIR}/initramfs-${kver}.img ]] || die "dracut left no initramfs for ${kver}"
+		n=$((n + 1))
+	done
+	[[ ${n} -gt 0 ]] || die "no kernel modules in ${BROOT}/lib/modules"
 }
 
 src_install() {
-	local kver
-	kver=$(<"${WORKDIR}/kver")
 	# the initramfs made, the one a KajiOS build copies next to the kernel
 	insinto /usr/share/kajios
-	newins "${WORKDIR}/initramfs.img" "initramfs-${kver}.img"
+	doins "${WORKDIR}"/initramfs-*.img
 	# and the module, so that dracut can make it again in a root that has dracut
 	insinto /usr/lib/dracut/modules.d/90kajios
 	insopts -m0755
